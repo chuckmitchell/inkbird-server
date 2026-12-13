@@ -133,24 +133,31 @@ class WeatherForecast
       loc_data = location_container.values.first
       return nil unless loc_data
 
-      obs = loc_data["obs"] || {}
-      hourly = loc_data["hourly"] || []
-      daily_forecasts = loc_data.dig("forecast", "daily") || []
+      obs = loc_data["obs"].is_a?(Hash) ? loc_data["obs"] : {}
+      hourly = Array(loc_data["hourly"]).select { |h| h.is_a?(Hash) }
+      forecast = loc_data["forecast"].is_a?(Hash) ? loc_data["forecast"] : {}
+      daily_forecasts = Array(forecast["daily"]).select { |d| d.is_a?(Hash) }
 
       # Temperatures
-      temp_c = obs.dig("temperature", "metric")&.to_f&.round(1)
-      temp_f = obs.dig("temperature", "imperial")&.to_f&.round(1) || c_to_f(temp_c)
+      obs_temp = obs["temperature"].is_a?(Hash) ? obs["temperature"] : {}
+      temp_c = obs_temp["metric"]&.to_f&.round(1)
+      temp_f = obs_temp["imperial"]&.to_f&.round(1) || c_to_f(temp_c)
 
-      # High & Low from daily forecast
-      high_c = daily_forecasts[0]&.dig("temperature", "periodHigh")&.to_f&.round(1) ||
-               daily_forecasts[0]&.dig("temperature", "metric")&.to_f&.round(1)
-      low_c = daily_forecasts[1]&.dig("temperature", "periodLow")&.to_f&.round(1) ||
-              daily_forecasts[1]&.dig("temperature", "metric")&.to_f&.round(1)
-      high_f = daily_forecasts[0]&.dig("temperature", "imperial")&.to_f&.round(1) || c_to_f(high_c)
-      low_f = daily_forecasts[1]&.dig("temperature", "imperial")&.to_f&.round(1) || c_to_f(low_c)
+      # High & Low from daily forecast (Environment Canada sets elapsed daytime daily[0] to `false` overnight)
+      high_day = daily_forecasts.find { |d| d["temperature"].is_a?(Hash) && d["temperature"]["periodHigh"].present? } || daily_forecasts[0]
+      low_day = daily_forecasts.find { |d| d["temperature"].is_a?(Hash) && d["temperature"]["periodLow"].present? } || daily_forecasts[1] || daily_forecasts[0]
+
+      high_temp = high_day&.dig("temperature").is_a?(Hash) ? high_day["temperature"] : {}
+      low_temp = low_day&.dig("temperature").is_a?(Hash) ? low_day["temperature"] : {}
+
+      high_c = (high_temp["periodHigh"].presence || high_temp["metric"].presence)&.to_f&.round(1)
+      low_c = (low_temp["periodLow"].presence || low_temp["metric"].presence)&.to_f&.round(1)
+      high_f = high_temp["imperial"].presence&.to_f&.round(1) || c_to_f(high_c)
+      low_f = low_temp["imperial"].presence&.to_f&.round(1) || c_to_f(low_c)
 
       # Wind
-      wind_speed_kmh = obs.dig("windSpeed", "metric")&.to_i
+      wind_speed = obs["windSpeed"].is_a?(Hash) ? obs["windSpeed"] : {}
+      wind_speed_kmh = wind_speed["metric"]&.to_i
       wind_cardinal = obs["windDirection"].presence
 
       # Condition label and icon
