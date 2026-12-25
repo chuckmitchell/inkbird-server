@@ -14,5 +14,6 @@ Rails.application.routes.draw do
     resources :photos, only: [ :index ]
   end
 
+  get "chart_data" => "dashboard#chart_data", as: :chart_data
   root "dashboard#show"
 end

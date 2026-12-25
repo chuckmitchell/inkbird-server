@@ -1,10 +1,16 @@
 <% content_for :title, @device ? "#{@device.name} · Inkbird Telemetry" : "Inkbird ITC-308 Telemetry" %>
 
 <div
-  data-controller="unit-toggle"
+  data-controller="unit-toggle range-filter"
   data-unit-toggle-unit-value="<%= @unit %>"
   data-unit-toggle-chart-data-c-value="<%= (@chart_data_c || {}).to_json %>"
   data-unit-toggle-chart-data-f-value="<%= (@chart_data_f || {}).to_json %>"
+  data-unit-toggle-xmin-value="<%= @window_start&.iso8601 %>"
+  data-unit-toggle-xmax-value="<%= @window_end&.iso8601 %>"
+  data-range-filter-endpoint-url-value="<%= chart_data_path %>"
+  data-range-filter-current-range-value="<%= @range %>"
+  data-range-filter-device-id-value="<%= params[:device_id].presence || @device&.tuya_device_id %>"
+  data-range-filter-initial-payload-value="<%= (@range_payload || {}).to_json %>"
 >
   <header class="mb-8 flex flex-col gap-4 border-b border-slate-800 pb-6 sm:flex-row sm:items-center sm:justify-between">
     <div>
@@ -53,6 +59,7 @@
           <% @devices.each do |dev| %>
             <% active = dev.id == @device&.id %>
             <%= link_to root_path(device_id: dev.tuya_device_id, range: @range),
+                  data: { range_filter_target: "deviceLink" },
                   class: "rounded-lg px-3 py-1.5 text-xs font-medium transition #{active ? 'bg-sky-500 text-slate-950 font-semibold' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}" do %>
               <%= dev.name %> (<%= dev.tuya_device_id.last(6) %>)
             <% end %>
@@ -218,45 +225,45 @@
 
       <article class="status-card rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-sm">
         <header class="flex items-center justify-between">
-          <h2 class="text-sm font-medium text-slate-400"><%= @range_meta[:label] %> Summary</h2>
-          <span class="text-xs font-mono text-slate-400"><%= @stats[:count] %> readings</span>
+          <h2 data-range-filter-target="summaryHeading" class="text-sm font-medium text-slate-400"><%= @range_meta[:label] %> Summary</h2>
+          <span data-range-filter-target="summaryCount" class="text-xs font-mono text-slate-400"><%= @stats[:count] %> readings</span>
         </header>
         <dl class="grid grid-cols-3 gap-2 text-center">
           <div class="rounded-lg bg-slate-950/60 p-2.5">
             <dt class="text-xs text-slate-400">Min</dt>
             <dd class="mt-0.5 text-lg font-semibold text-cyan-300">
-              <span data-unit-toggle-target="celsius" class="<%= 'hidden' if @unit == 'F' %>">
-                <%= @stats[:min_c].present? ? "#{@stats[:min_c]}°C" : "—" %>
+              <span data-unit-toggle-target="celsius" data-range-filter-target="minC" class="<%= 'hidden' if @unit == 'F' %>">
+                <%= @stats[:min_c].present? ? sprintf("%.1f°C", @stats[:min_c]) : "—" %>
               </span>
-              <span data-unit-toggle-target="fahrenheit" class="<%= 'hidden' if @unit != 'F' %>">
-                <%= @stats[:min_f].present? ? "#{@stats[:min_f]}°F" : "—" %>
+              <span data-unit-toggle-target="fahrenheit" data-range-filter-target="minF" class="<%= 'hidden' if @unit != 'F' %>">
+                <%= @stats[:min_f].present? ? sprintf("%.1f°F", @stats[:min_f]) : "—" %>
               </span>
             </dd>
           </div>
           <div class="rounded-lg bg-slate-950/60 p-2.5">
             <dt class="text-xs text-slate-400">Avg</dt>
             <dd class="mt-0.5 text-lg font-semibold text-white">
-              <span data-unit-toggle-target="celsius" class="<%= 'hidden' if @unit == 'F' %>">
-                <%= @stats[:avg_c].present? ? "#{@stats[:avg_c]}°C" : "—" %>
+              <span data-unit-toggle-target="celsius" data-range-filter-target="avgC" class="<%= 'hidden' if @unit == 'F' %>">
+                <%= @stats[:avg_c].present? ? sprintf("%.1f°C", @stats[:avg_c]) : "—" %>
               </span>
-              <span data-unit-toggle-target="fahrenheit" class="<%= 'hidden' if @unit != 'F' %>">
-                <%= @stats[:avg_f].present? ? "#{@stats[:avg_f]}°F" : "—" %>
+              <span data-unit-toggle-target="fahrenheit" data-range-filter-target="avgF" class="<%= 'hidden' if @unit != 'F' %>">
+                <%= @stats[:avg_f].present? ? sprintf("%.1f°F", @stats[:avg_f]) : "—" %>
               </span>
             </dd>
           </div>
           <div class="rounded-lg bg-slate-950/60 p-2.5">
             <dt class="text-xs text-slate-400">Max</dt>
             <dd class="mt-0.5 text-lg font-semibold text-amber-300">
-              <span data-unit-toggle-target="celsius" class="<%= 'hidden' if @unit == 'F' %>">
-                <%= @stats[:max_c].present? ? "#{@stats[:max_c]}°C" : "—" %>
+              <span data-unit-toggle-target="celsius" data-range-filter-target="maxC" class="<%= 'hidden' if @unit == 'F' %>">
+                <%= @stats[:max_c].present? ? sprintf("%.1f°C", @stats[:max_c]) : "—" %>
               </span>
-              <span data-unit-toggle-target="fahrenheit" class="<%= 'hidden' if @unit != 'F' %>">
-                <%= @stats[:max_f].present? ? "#{@stats[:max_f]}°F" : "—" %>
+              <span data-unit-toggle-target="fahrenheit" data-range-filter-target="maxF" class="<%= 'hidden' if @unit != 'F' %>">
+                <%= @stats[:max_f].present? ? sprintf("%.1f°F", @stats[:max_f]) : "—" %>
               </span>
             </dd>
           </div>
         </dl>
-        <footer class="border-t border-slate-800/80 pt-3 text-xs text-slate-400">
+        <footer data-range-filter-target="summaryFooter" class="border-t border-slate-800/80 pt-3 text-xs text-slate-400">
           Aggregated by <%= @range_meta[:bucket_label].downcase %>
         </footer>
       </article>
@@ -265,63 +272,100 @@
     <section aria-labelledby="chart-heading" class="mb-8 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-sm">
       <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 id="chart-heading" class="text-lg font-semibold text-white">
-            Current Temperature (<span data-unit-toggle-target="celsius" class="<%= 'hidden' if @unit == 'F' %>">°C</span><span data-unit-toggle-target="fahrenheit" class="<%= 'hidden' if @unit != 'F' %>">°F</span>)
-          </h2>
-          <p class="text-xs text-slate-400">
+          <div class="flex items-center gap-2.5">
+            <h2 id="chart-heading" class="text-lg font-semibold text-white">
+              Current Temperature (<span data-unit-toggle-target="celsius" class="<%= 'hidden' if @unit == 'F' %>">°C</span><span data-unit-toggle-target="fahrenheit" class="<%= 'hidden' if @unit != 'F' %>">°F</span>)
+            </h2>
+            <span
+              data-range-filter-target="loadingIndicator"
+              role="status"
+              aria-live="polite"
+              class="hidden inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-medium text-sky-300 ring-1 ring-inset ring-sky-500/30"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-sky-400 animate-ping"></span>
+              Loading…
+            </span>
+          </div>
+          <p data-range-filter-target="chartSubtitle" class="text-xs text-slate-400">
             Showing <%= @range_meta[:label].downcase %> (<%= @range_meta[:bucket_label].downcase %>)
           </p>
         </div>
 
-        <div role="group" aria-label="Time range filter" class="inline-flex rounded-xl bg-slate-950 p-1 ring-1 ring-inset ring-slate-800">
+        <div role="group" aria-label="Time range filter" class="inline-flex self-start rounded-xl bg-slate-950 p-1 ring-1 ring-inset ring-slate-800 sm:self-auto">
           <% DashboardController::VALID_RANGES.each_key do |range_key| %>
             <% active = (@range == range_key) %>
             <%= link_to range_key,
                   root_path(range: range_key, device_id: params[:device_id], unit: params[:unit].presence),
+                  data: {
+                    range_filter_target: "rangeLink",
+                    range: range_key,
+                    action: "click->range-filter#select"
+                  },
+                  aria: { current: (active ? "true" : nil) },
                   class: "rounded-lg px-3.5 py-1.5 text-xs font-semibold transition #{active ? 'bg-sky-500 text-slate-950 shadow-sm' : 'text-slate-400 hover:text-white'}" %>
           <% end %>
         </div>
       </div>
 
-      <% if @chart_data.present? %>
-        <div class="rounded-xl bg-slate-950/50 p-4">
-          <%= line_chart @chart_data,
-                id: "temperature-chart",
-                height: "340px",
-                suffix: (@unit == "F" ? "°F" : "°C"),
-                colors: ["#38bdf8"],
-                curve: true,
-                points: (@chart_data.size <= 1),
-                xmin: @window_start,
-                xmax: Time.current,
-                empty: "No temperature readings in this time window",
-                library: {
-                  plugins: {
-                    freezingLine: {
-                      enabled: (@unit == "F"),
-                      value: 32,
-                      color: "#ef4444",
-                      lineWidth: 1
-                    }
-                  },
-                  scales: {
-                    x: {
-                      ticks: { color: "#94a3b8" },
-                      grid: { color: "rgba(148, 163, 184, 0.08)" }
-                    },
-                    y: {
-                      ticks: { color: "#94a3b8" },
-                      grid: { color: "rgba(148, 163, 184, 0.12)" }
-                    }
+      <div
+        data-range-filter-target="errorBanner"
+        role="alert"
+        class="hidden mb-4 flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+      >
+        <span data-range-filter-target="errorMessage">Couldn’t load chart data. Check your connection and tap again.</span>
+        <button
+          type="button"
+          data-action="click->range-filter#dismissError"
+          aria-label="Dismiss error"
+          class="shrink-0 rounded-md px-1.5 py-0.5 text-rose-300 hover:bg-rose-500/20 hover:text-white cursor-pointer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div
+        data-range-filter-target="chartWrapper"
+        class="rounded-xl bg-slate-950/50 p-4 transition-opacity duration-150 <%= 'hidden' if @chart_data.blank? %>"
+      >
+        <%= line_chart @chart_data,
+              id: "temperature-chart",
+              height: "340px",
+              suffix: (@unit == "F" ? "°F" : "°C"),
+              colors: ["#38bdf8"],
+              curve: true,
+              points: (@chart_data.size <= 1),
+              xmin: @window_start,
+              xmax: @window_end,
+              empty: "No temperature readings in this time window",
+              library: {
+                plugins: {
+                  freezingLine: {
+                    enabled: (@unit == "F"),
+                    value: 32,
+                    color: "#ef4444",
+                    lineWidth: 1
                   }
-                } %>
-        </div>
-      <% else %>
-        <div class="flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/40 p-6 text-center">
-          <p class="text-sm font-medium text-slate-300">No readings recorded in the <%= @range_meta[:label].downcase %>.</p>
-          <p class="mt-1 text-xs text-slate-500">Try selecting a wider time range or wait for the next Android bridge upload.</p>
-        </div>
-      <% end %>
+                },
+                scales: {
+                  x: {
+                    ticks: { color: "#94a3b8" },
+                    grid: { color: "rgba(148, 163, 184, 0.08)" }
+                  },
+                  y: {
+                    ticks: { color: "#94a3b8" },
+                    grid: { color: "rgba(148, 163, 184, 0.12)" }
+                  }
+                }
+              } %>
+      </div>
+
+      <div
+        data-range-filter-target="emptyState"
+        class="flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/40 p-6 text-center transition-opacity duration-150 <%= 'hidden' if @chart_data.present? %>"
+      >
+        <p data-range-filter-target="emptyMessage" class="text-sm font-medium text-slate-300">No readings recorded in the <%= @range_meta[:label].downcase %>.</p>
+        <p class="mt-1 text-xs text-slate-500">Try selecting a wider time range or wait for the next Android bridge upload.</p>
+      </div>
     </section>
 
     <section aria-labelledby="cottage-photo-heading" class="mb-8 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-sm">

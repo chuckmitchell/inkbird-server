@@ -285,4 +285,120 @@ class DashboardControllerTest < ActionDispatch::IntegrationTest
     assert_select "div", text: /18 km\/h NW/
     assert_select "div", text: /H: 15\.0°C · L: 6\.2°C/
   end
+
+  test "chart_data endpoint returns range series and summary stats as JSON" do
+    device = Device.create!(
+      tuya_device_id: "02720007bcddc234ce20",
+      name: "Cottage ITC-308"
+    )
+    device.telemetry_readings.create!(
+      recorded_at: 3.days.ago,
+      unit: "C",
+      current_temp_c: 10.0,
+      current_temp_f: 50.0,
+      relay_state: "idle"
+    )
+    recent = device.telemetry_readings.create!(
+      recorded_at: 2.hours.ago,
+      unit: "C",
+      current_temp_c: 20.0,
+      current_temp_f: 68.0,
+      relay_state: "cooling"
+    )
+    device.refresh_cached_state!(recent)
+
+    # 24h range includes only the 2-hours-ago reading
+    get chart_data_url(range: "24h")
+    assert_response :success
+    assert_equal "application/json", response.media_type
+
+    json_24h = JSON.parse(response.body)
+    assert_equal "24h", json_24h["range"]
+    assert_equal "Last 24 Hours", json_24h["label"]
+    assert_equal "5-minute averages", json_24h["bucket_label"]
+    assert_equal 1, json_24h.dig("stats", "count")
+    assert_in_delta 20.0, json_24h.dig("stats", "min_c"), 0.01
+    assert_in_delta 20.0, json_24h.dig("stats", "max_c"), 0.01
+    assert_in_delta 68.0, json_24h.dig("stats", "avg_f"), 0.01
+    assert_equal 1, json_24h["chart_data_c"].size
+    assert_equal 1, json_24h["chart_data_f"].size
+    assert json_24h["xmin"].present?
+    assert json_24h["xmax"].present?
+
+    # 7d range includes both the 3-days-ago and 2-hours-ago readings
+    get chart_data_url(range: "7d", device_id: device.tuya_device_id)
+    assert_response :success
+
+    json_7d = JSON.parse(response.body)
+    assert_equal "7d", json_7d["range"]
+    assert_equal "Last 7 Days", json_7d["label"]
+    assert_equal "Hourly averages", json_7d["bucket_label"]
+    assert_equal 2, json_7d.dig("stats", "count")
+    assert_in_delta 10.0, json_7d.dig("stats", "min_c"), 0.01
+    assert_in_delta 20.0, json_7d.dig("stats", "max_c"), 0.01
+    assert_in_delta 15.0, json_7d.dig("stats", "avg_c"), 0.01
+    assert_in_delta 50.0, json_7d.dig("stats", "min_f"), 0.01
+    assert_in_delta 68.0, json_7d.dig("stats", "max_f"), 0.01
+    assert_in_delta 59.0, json_7d.dig("stats", "avg_f"), 0.01
+    assert_equal 2, json_7d["chart_data_c"].size
+
+    # Unknown range falls back cleanly to 24h
+    get chart_data_url(range: "invalid")
+    assert_response :success
+    assert_equal "24h", JSON.parse(response.body)["range"]
+  end
+
+  test "chart_data endpoint derives fahrenheit series and stats when current_temp_f is nil" do
+    device = Device.create!(tuya_device_id: "02720007bcddc234ce20", name: "Cottage ITC-308")
+    device.telemetry_readings.create!(
+      recorded_at: 30.minutes.ago,
+      unit: "C",
+      current_temp_c: 0.0,
+      current_temp_f: nil,
+      relay_state: "idle"
+    )
+
+    get chart_data_url(range: "24h")
+    assert_response :success
+
+    payload = JSON.parse(response.body)
+    assert_in_delta 32.0, payload.dig("stats", "min_f"), 0.01
+    assert_in_delta 32.0, payload.dig("stats", "max_f"), 0.01
+    assert_in_delta 32.0, payload.dig("stats", "avg_f"), 0.01
+    assert_in_delta 32.0, payload["chart_data_f"].values.first, 0.01
+  end
+
+  test "chart_data endpoint handles empty database cleanly" do
+    get chart_data_url(range: "30d")
+    assert_response :success
+
+    payload = JSON.parse(response.body)
+    assert_equal "30d", payload["range"]
+    assert_equal 0, payload.dig("stats", "count")
+    assert_nil payload.dig("stats", "min_c")
+    assert_equal({}, payload["chart_data_c"])
+    assert_equal({}, payload["chart_data_f"])
+  end
+
+  test "dashboard renders Stimulus range-filter controller wiring and keeps chart container mounted when 24h is empty" do
+    device = Device.create!(tuya_device_id: "02720007bcddc234ce20", name: "Cottage ITC-308")
+    old_reading = device.telemetry_readings.create!(
+      recorded_at: 3.days.ago,
+      unit: "C",
+      current_temp_c: 14.5,
+      current_temp_f: 58.1,
+      relay_state: "idle"
+    )
+    device.refresh_cached_state!(old_reading)
+
+    get root_url
+    assert_response :success
+
+    assert_select "[data-controller~='range-filter'][data-range-filter-endpoint-url-value='#{chart_data_path}']"
+    assert_select "a[data-range='24h'][aria-current='true']"
+    assert_select "a[data-range='7d'][data-action='click->range-filter#select']"
+    # Chart wrapper is mounted (hidden) alongside visible empty state so switching 24h -> 7d works without reload
+    assert_select "[data-range-filter-target='chartWrapper'].hidden #temperature-chart"
+    assert_select "[data-range-filter-target='emptyState']:not(.hidden)"
+  end
 end

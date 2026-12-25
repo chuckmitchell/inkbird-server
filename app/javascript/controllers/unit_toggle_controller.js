@@ -5,7 +5,9 @@ export default class extends Controller {
   static values = {
     unit: { type: String, default: "C" },
     chartDataC: { type: Object, default: {} },
-    chartDataF: { type: Object, default: {} }
+    chartDataF: { type: Object, default: {} },
+    xmin: { type: String, default: "" },
+    xmax: { type: String, default: "" }
   }
 
   connect() {
@@ -66,19 +68,29 @@ export default class extends Controller {
     this.updateChart(unit)
   }
 
+  setChartPayload({ chartDataC, chartDataF, xmin, xmax }) {
+    this.chartDataCValue = chartDataC || {}
+    this.chartDataFValue = chartDataF || {}
+    if (xmin) this.xminValue = xmin
+    if (xmax) this.xmaxValue = xmax
+    this.updateChart(this.unitValue || "C")
+  }
+
   updateChart(unit) {
     const update = () => {
       if (typeof window !== "undefined" && window.Chartkick && window.Chartkick.charts) {
         const chart = window.Chartkick.charts["temperature-chart"]
         if (chart) {
           const data = (unit === "F") ? this.chartDataFValue : this.chartDataCValue
-          if (data && Object.keys(data).length > 0) {
+          const pointCount = data ? Object.keys(data).length : 0
+          if (pointCount > 0) {
             const baseLibrary = chart.options.library || {}
             const basePlugins = baseLibrary.plugins || {}
             const baseFreezingLine = basePlugins.freezingLine || {}
 
-            const nextOptions = Object.assign({}, chart.options, {
+            const overrides = {
               suffix: (unit === "F") ? "°F" : "°C",
+              points: (pointCount <= 1),
               library: Object.assign({}, baseLibrary, {
                 plugins: Object.assign({}, basePlugins, {
                   freezingLine: Object.assign({}, baseFreezingLine, {
@@ -89,7 +101,11 @@ export default class extends Controller {
                   })
                 })
               })
-            })
+            }
+            if (this.xminValue) overrides.xmin = this.xminValue
+            if (this.xmaxValue) overrides.xmax = this.xmaxValue
+
+            const nextOptions = Object.assign({}, chart.options, overrides)
             chart.updateData(data, nextOptions)
             return true
           }
