@@ -121,4 +121,27 @@ class DeviceTest < ActiveSupport::TestCase
 
     assert_equal next_photo_at, device.next_photo_at
   end
+
+  test "power_outage?, critical_battery?, and on_ac_power? reflect cached gateway power state" do
+    device = Device.new(tuya_device_id: "dev-power-helpers")
+    assert_not device.power_telemetry_present?
+    assert_not device.power_outage?
+    assert_not device.critical_battery?
+    assert_not device.on_ac_power?
+
+    device.assign_attributes(last_battery_percent: 100, last_is_charging: true, last_charging_status: "full")
+    assert device.power_telemetry_present?
+    assert device.on_ac_power?
+    assert_not device.power_outage?
+    assert_not device.critical_battery?
+
+    device.assign_attributes(last_battery_percent: 78, last_is_charging: false, last_charging_status: "discharging")
+    assert device.power_outage?
+    assert_not device.critical_battery?
+    assert_not device.on_ac_power?
+
+    device.assign_attributes(last_battery_percent: 25, last_is_charging: false, last_charging_status: "discharging")
+    assert device.power_outage?
+    assert device.critical_battery?
+  end
 end

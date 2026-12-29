@@ -180,6 +180,65 @@ module Api
         body = JSON.parse(response.body)
         assert_match(/exceeds maximum allowed size/, body["error"])
       end
+
+      test "persists gateway power telemetry on photo upload and updates cached device state" do
+        post api_v1_photos_url,
+          params: @valid_payload.merge(
+            device_id: "dev-photo-power-1",
+            timestamp_utc: "2026-10-30T14:00:00Z",
+            battery_percent: 100,
+            is_charging: true,
+            charging_status: "full"
+          ),
+          headers: { "Authorization" => "Bearer #{VALID_TOKEN}" },
+          as: :json
+
+        assert_response :created
+        photo_ac = DevicePhoto.find(JSON.parse(response.body)["photo_id"])
+        assert_equal 100, photo_ac.battery_percent
+        assert_equal true, photo_ac.is_charging
+        assert_equal "full", photo_ac.charging_status
+
+        # Subsequent photo captured during cottage power outage
+        post api_v1_photos_url,
+          params: @valid_payload.merge(
+            device_id: "dev-photo-power-1",
+            timestamp_utc: "2026-10-30T17:00:00Z",
+            battery_percent: 22,
+            is_charging: false,
+            charging_status: "discharging"
+          ),
+          headers: { "Authorization" => "Bearer #{VALID_TOKEN}" },
+          as: :json
+
+        assert_response :created
+        photo_outage = DevicePhoto.find(JSON.parse(response.body)["photo_id"])
+        assert_equal 22, photo_outage.battery_percent
+        assert_equal false, photo_outage.is_charging
+        assert_equal "discharging", photo_outage.charging_status
+        assert photo_outage.power_outage?
+        assert photo_outage.critical_battery?
+
+        device = Device.find_by!(tuya_device_id: "dev-photo-power-1")
+        assert_equal 22, device.last_battery_percent
+        assert_equal false, device.last_is_charging
+        assert_equal "discharging", device.last_charging_status
+        assert device.critical_battery?
+      end
+
+      test "returns 422 when photo payload has invalid power parameters" do
+        post api_v1_photos_url,
+          params: @valid_payload.merge(battery_percent: 150),
+          headers: { "Authorization" => "Bearer #{VALID_TOKEN}" },
+          as: :json
+        assert_response :unprocessable_entity
+
+        post api_v1_photos_url,
+          params: @valid_payload.merge(charging_status: "invalid_mode"),
+          headers: { "Authorization" => "Bearer #{VALID_TOKEN}" },
+          as: :json
+        assert_response :unprocessable_entity
+      end
     end
   end
 end

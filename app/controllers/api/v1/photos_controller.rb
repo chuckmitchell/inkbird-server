@@ -40,6 +40,8 @@ module Api
           end
         end
 
+        power_attrs = extract_power_attributes!
+
         lens = params[:lens].to_s.strip.presence || "REAR_WIDE"
         device = Device.find_or_create_by!(tuya_device_id: device_id)
         photo = device.device_photos.find_or_initialize_by(recorded_at: recorded_at, lens: lens)
@@ -56,16 +58,24 @@ module Api
           width: params[:width].presence&.to_i,
           height: params[:height].presence&.to_i,
           current_temp_c: params[:current_temp_c].presence&.to_f,
-          file_path: relative_path
+          file_path: relative_path,
+          **power_attrs
         )
 
         ActiveRecord::Base.transaction do
           photo.write_image_bytes!(image_bytes)
           photo.save!
-          device.record_photo_seen!(recorded_at, current_temp_c: photo.current_temp_c, next_photo_at: photo.next_photo_at)
+          device.record_photo_seen!(
+            recorded_at,
+            current_temp_c: photo.current_temp_c,
+            next_photo_at: photo.next_photo_at,
+            **power_attrs
+          )
         end
 
         render json: { status: "ok", photo_id: photo.id }, status: (newly_created ? :created : :ok)
+      rescue InvalidPowerParameterError => e
+        render json: { error: e.message }, status: :unprocessable_entity
       rescue ActiveRecord::RecordInvalid => e
         render json: { error: e.record.errors.full_messages }, status: :unprocessable_entity
       end

@@ -16,6 +16,8 @@ export default class extends Controller {
     "avgF",
     "maxC",
     "maxF",
+    "outageNotice",
+    "outageText",
     "chartSubtitle",
     "chartWrapper",
     "loadingIndicator",
@@ -199,6 +201,7 @@ export default class extends Controller {
     this.updateStatValue("avgF", stats.avg_f, "°F")
     this.updateStatValue("maxC", stats.max_c, "°C")
     this.updateStatValue("maxF", stats.max_f, "°F")
+    this.updateOutageSummary(stats)
 
     if (this.hasChartSubtitleTarget) {
       this.chartSubtitleTarget.textContent = `Showing ${label.toLowerCase()} (${bucketLabel.toLowerCase()})`
@@ -238,6 +241,23 @@ export default class extends Controller {
 
     const el = this[`${targetName}Target`]
     el.textContent = (value !== null && value !== undefined) ? `${Number(value).toFixed(1)}${suffix}` : "—"
+  }
+
+  updateOutageSummary(stats) {
+    if (!this.hasOutageNoticeTarget || !this.hasOutageTextTarget) return
+
+    const outageCount = typeof stats.outage_count === "number" ? stats.outage_count : 0
+    if (outageCount > 0) {
+      const noun = outageCount === 1 ? "reading" : "readings"
+      const minBattery = (stats.min_outage_battery !== null && stats.min_outage_battery !== undefined)
+        ? ` · lowest battery ${stats.min_outage_battery}%`
+        : ""
+      this.outageTextTarget.textContent = `${outageCount} on-battery ${noun} recorded in this window${minBattery}`
+      this.outageNoticeTarget.classList.remove("hidden")
+    } else {
+      this.outageTextTarget.textContent = ""
+      this.outageNoticeTarget.classList.add("hidden")
+    }
   }
 
   highlightPill(activeRange) {

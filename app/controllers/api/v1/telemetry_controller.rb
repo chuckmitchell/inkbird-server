@@ -33,6 +33,8 @@ module Api
           end
         end
 
+        power_attrs = extract_power_attributes!
+
         device = Device.find_or_create_by!(tuya_device_id: device_id)
         reading = device.telemetry_readings.find_or_initialize_by(recorded_at: recorded_at)
         newly_created = reading.new_record?
@@ -49,7 +51,8 @@ module Api
           high_alarm_limit: params[:high_alarm_limit],
           low_alarm_limit: params[:low_alarm_limit],
           alarms: normalize_json_object(params[:alarms]),
-          raw_dps: normalize_json_object(params[:raw_dps])
+          raw_dps: normalize_json_object(params[:raw_dps]),
+          **power_attrs
         )
 
         ActiveRecord::Base.transaction do
@@ -58,6 +61,8 @@ module Api
         end
 
         render json: { status: "ok", reading_id: reading.id }, status: (newly_created ? :created : :ok)
+      rescue InvalidPowerParameterError => e
+        render json: { error: e.message }, status: :unprocessable_entity
       rescue ActiveRecord::RecordInvalid => e
         render json: { error: e.record.errors.full_messages }, status: :unprocessable_entity
       end

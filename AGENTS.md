@@ -53,6 +53,9 @@ The Android `WebhookUploader` sends `HTTP POST` requests with `Content-Type: app
   "compressor_delay_min": 3,
   "high_alarm_limit": 35.0,
   "low_alarm_limit": 0.0,
+  "battery_percent": 78,
+  "is_charging": true,
+  "charging_status": "charging",
   "alarms": {
     "111": false,
     "112": false,
@@ -84,6 +87,9 @@ The Android `WebhookUploader` sends `HTTP POST` requests with `Content-Type: app
 * `target_temp_c` (Float, nullable): Thermostat setpoint (stored in DB for completeness, **not** plotted on the UI chart).
 * `relay_state` (String): `"cooling"`, `"heating"`, `"idle"`, or `"unknown"`.
 * `compressor_delay_min` (Integer, nullable), `high_alarm_limit` (Float, nullable), `low_alarm_limit` (Float, nullable).
+* `battery_percent` (Integer `0..100`, optional / nullable): Gateway phone battery percentage at poll time.
+* `is_charging` (Boolean, optional / nullable): `true` when external AC/USB power is connected; `false` during power outages when running on battery.
+* `charging_status` (String, optional / nullable): One of `"charging"`, `"full"`, `"not_charging"`, or `"discharging"`.
 * `alarms` (JSON Object): Map of Tuya alarm DP keys (`"111"`, `"112"`, `"113"`) to boolean flags.
 * `raw_dps` (JSON Object): Raw unscaled Tuya data points returned by the thermostat.
 * **Retry Behavior:** The Android client retries once after 1.5s on network/HTTP failure. The ingestion endpoint handles duplicate `(device_id, timestamp_utc)` submissions idempotently (`200 OK` / `201 Created` without duplicating rows).
@@ -98,6 +104,9 @@ The Android `WebhookUploader` sends `HTTP POST` requests with `Content-Type: app
   "width": 1280,
   "height": 960,
   "current_temp_c": 29.0,
+  "battery_percent": 78,
+  "is_charging": true,
+  "charging_status": "charging",
   "image_base64": "/9j/4AAQSkZJRgABAQAAAQABAAD..."
 }
 ```
@@ -109,6 +118,7 @@ The Android `WebhookUploader` sends `HTTP POST` requests with `Content-Type: app
 * `lens` (String): Camera lens identifier, default `"REAR_WIDE"`.
 * `width` / `height` (Integer, nullable): Image dimensions in pixels.
 * `current_temp_c` (Float, nullable): Temperature in Celsius at capture time.
+* `battery_percent` (Integer `0..100`, optional / nullable), `is_charging` (Boolean, optional / nullable), `charging_status` (String, optional / nullable): Gateway phone power telemetry at capture time.
 * `image_base64` (String, required): Base64-encoded JPEG binary (verified by JPEG magic bytes `\xFF\xD8\xFF`).
 
 ---

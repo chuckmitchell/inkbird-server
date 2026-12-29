@@ -62,8 +62,13 @@ class DashboardController < ApplicationController
         @chart_data_f = @chart_data_c.transform_values { |c| c ? ((c * 9.0 / 5.0) + 32.0).round(1) : nil }
       end
 
-      raw_count, raw_min_c, raw_max_c, raw_avg_c, raw_min_f, raw_max_f, raw_avg_f = readings_in_window.pick(
-        Arel.sql("COUNT(*), MIN(current_temp_c), MAX(current_temp_c), AVG(current_temp_c), MIN(current_temp_f), MAX(current_temp_f), AVG(current_temp_f)")
+      raw_count, raw_min_c, raw_max_c, raw_avg_c, raw_min_f, raw_max_f, raw_avg_f, raw_outage_count, raw_min_outage_battery = readings_in_window.pick(
+        Arel.sql(
+          "COUNT(*), MIN(current_temp_c), MAX(current_temp_c), AVG(current_temp_c), " \
+          "MIN(current_temp_f), MAX(current_temp_f), AVG(current_temp_f), " \
+          "SUM(CASE WHEN is_charging = 0 OR (is_charging IS NULL AND charging_status = 'discharging') THEN 1 ELSE 0 END), " \
+          "MIN(CASE WHEN is_charging = 0 OR (is_charging IS NULL AND charging_status = 'discharging') THEN battery_percent ELSE NULL END)"
+        )
       )
 
       min_c = raw_min_c&.to_f&.round(1)
@@ -81,12 +86,24 @@ class DashboardController < ApplicationController
         min_f: min_f,
         max_f: max_f,
         avg_f: avg_f,
-        count: raw_count.to_i
+        count: raw_count.to_i,
+        outage_count: raw_outage_count.to_i,
+        min_outage_battery: raw_min_outage_battery&.to_i
       }
     else
       @chart_data_c = {}
       @chart_data_f = {}
-      @stats = { min_c: nil, max_c: nil, avg_c: nil, min_f: nil, max_f: nil, avg_f: nil, count: 0 }
+      @stats = {
+        min_c: nil,
+        max_c: nil,
+        avg_c: nil,
+        min_f: nil,
+        max_f: nil,
+        avg_f: nil,
+        count: 0,
+        outage_count: 0,
+        min_outage_battery: nil
+      }
     end
 
     @range_payload = range_payload

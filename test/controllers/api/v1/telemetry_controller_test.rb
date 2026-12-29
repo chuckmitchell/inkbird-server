@@ -197,6 +197,89 @@ module Api
         assert_equal Api::V1::TelemetryController::MAX_JSON_KEYS, reading.raw_dps.size
         assert_equal Api::V1::TelemetryController::MAX_JSON_STRING_BYTES, reading.raw_dps.values.first.bytesize
       end
+
+      test "persists gateway power telemetry across charging, full, not_charging, and discharging states" do
+        states = [
+          { ts: "2026-10-30T10:00:00Z", pct: 78, charging: true,  status: "charging" },
+          { ts: "2026-10-30T11:00:00Z", pct: 100, charging: true, status: "full" },
+          { ts: "2026-10-30T12:00:00Z", pct: 80, charging: true,  status: "not_charging" },
+          { ts: "2026-10-30T13:00:00Z", pct: 64, charging: false, status: "discharging" }
+        ]
+
+        states.each do |st|
+          post api_v1_telemetry_url,
+            params: @valid_payload.merge(
+              device_id: "dev-power-states",
+              timestamp_utc: st[:ts],
+              battery_percent: st[:pct],
+              is_charging: st[:charging],
+              charging_status: st[:status]
+            ),
+            headers: { "Authorization" => "Bearer #{VALID_TOKEN}" },
+            as: :json
+
+          assert_response :created
+          reading = TelemetryReading.find(JSON.parse(response.body)["reading_id"])
+          assert_equal st[:pct], reading.battery_percent
+          assert_equal st[:charging], reading.is_charging
+          assert_equal st[:status], reading.charging_status
+        end
+
+        device = Device.find_by!(tuya_device_id: "dev-power-states")
+        assert_equal 64, device.last_battery_percent
+        assert_equal false, device.last_is_charging
+        assert_equal "discharging", device.last_charging_status
+        assert device.power_outage?
+      end
+
+      test "keeps battery fields optional when omitted in telemetry payload" do
+        post api_v1_telemetry_url,
+          params: @valid_payload.merge(device_id: "dev-no-battery"),
+          headers: { "Authorization" => "Bearer #{VALID_TOKEN}" },
+          as: :json
+
+        assert_response :created
+        reading = TelemetryReading.find(JSON.parse(response.body)["reading_id"])
+        device = Device.find_by!(tuya_device_id: "dev-no-battery")
+
+        assert_nil reading.battery_percent
+        assert_nil reading.is_charging
+        assert_nil reading.charging_status
+        assert_not reading.power_telemetry_present?
+        assert_not device.power_telemetry_present?
+      end
+
+      test "returns 422 when battery_percent, is_charging, or charging_status is invalid" do
+        post api_v1_telemetry_url,
+          params: @valid_payload.merge(battery_percent: 105),
+          headers: { "Authorization" => "Bearer #{VALID_TOKEN}" },
+          as: :json
+        assert_response :unprocessable_entity
+
+        post api_v1_telemetry_url,
+          params: @valid_payload.merge(battery_percent: -1),
+          headers: { "Authorization" => "Bearer #{VALID_TOKEN}" },
+          as: :json
+        assert_response :unprocessable_entity
+
+        post api_v1_telemetry_url,
+          params: @valid_payload.merge(battery_percent: "not-an-int"),
+          headers: { "Authorization" => "Bearer #{VALID_TOKEN}" },
+          as: :json
+        assert_response :unprocessable_entity
+
+        post api_v1_telemetry_url,
+          params: @valid_payload.merge(is_charging: "maybe"),
+          headers: { "Authorization" => "Bearer #{VALID_TOKEN}" },
+          as: :json
+        assert_response :unprocessable_entity
+
+        post api_v1_telemetry_url,
+          params: @valid_payload.merge(charging_status: "turbo_boost"),
+          headers: { "Authorization" => "Bearer #{VALID_TOKEN}" },
+          as: :json
+        assert_response :unprocessable_entity
+      end
     end
   end
 end

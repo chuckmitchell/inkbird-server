@@ -1,4 +1,6 @@
 class TelemetryReading < ApplicationRecord
+  include GatewayPowerState
+
   VALID_UNITS = %w[C F].freeze
   VALID_RELAY_STATES = %w[cooling heating idle unknown].freeze
 

@@ -1,4 +1,6 @@
 class DevicePhoto < ApplicationRecord
+  include GatewayPowerState
+
   belongs_to :device
 
   validates :recorded_at, presence: true

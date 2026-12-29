@@ -401,4 +401,105 @@ class DashboardControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-range-filter-target='chartWrapper'].hidden #temperature-chart"
     assert_select "[data-range-filter-target='emptyState']:not(.hidden)"
   end
+
+  test "renders subtle AC power and charging badges without outage banner when is_charging is true" do
+    device = Device.create!(tuya_device_id: "02720007bcddc234ce20", name: "Cottage ITC-308")
+    reading = device.telemetry_readings.create!(
+      recorded_at: 2.minutes.ago,
+      unit: "C",
+      current_temp_c: 21.0,
+      current_temp_f: 69.8,
+      relay_state: "idle",
+      battery_percent: 78,
+      is_charging: true,
+      charging_status: "charging"
+    )
+    device.refresh_cached_state!(reading)
+
+    get root_url
+    assert_response :success
+    assert_select "[data-testid='gateway-power-badge']", text: /Charging • 78%/
+    assert_select "[data-testid='power-outage-banner']", count: 0
+    assert_select "th", text: "Gateway Power"
+    assert_select "td span", text: /Charging • 78%/
+
+    # Update to full AC Power at 100%
+    full_reading = device.telemetry_readings.create!(
+      recorded_at: 1.minute.ago,
+      unit: "C",
+      current_temp_c: 21.2,
+      current_temp_f: 70.2,
+      relay_state: "idle",
+      battery_percent: 100,
+      is_charging: true,
+      charging_status: "full"
+    )
+    device.refresh_cached_state!(full_reading)
+
+    get root_url
+    assert_response :success
+    assert_select "[data-testid='gateway-power-badge']", text: /AC Power • 100%/
+    assert_select "[data-testid='power-outage-banner']", count: 0
+  end
+
+  test "renders prominent power outage warning banner when is_charging is false and escalates at <= 25 percent" do
+    device = Device.create!(tuya_device_id: "02720007bcddc234ce20", name: "Cottage ITC-308")
+
+    # Legacy reading without power fields renders placeholder in history table cleanly
+    device.telemetry_readings.create!(
+      recorded_at: 20.minutes.ago,
+      unit: "C",
+      current_temp_c: 20.5,
+      current_temp_f: 68.9,
+      relay_state: "idle"
+    )
+
+    outage_reading = device.telemetry_readings.create!(
+      recorded_at: 5.minutes.ago,
+      unit: "C",
+      current_temp_c: 20.2,
+      current_temp_f: 68.4,
+      relay_state: "idle",
+      battery_percent: 78,
+      is_charging: false,
+      charging_status: "discharging"
+    )
+    device.refresh_cached_state!(outage_reading)
+
+    get root_url
+    assert_response :success
+    assert_select "[data-testid='gateway-power-badge']", text: /ON BATTERY \/ POWER OUTAGE • 78%/
+    assert_select "[data-testid='power-outage-banner'][data-urgency='warning']", text: /ON BATTERY \/ POWER OUTAGE • 78%/
+    assert_select "[data-range-filter-target='outageText']", text: /1 on-battery reading recorded in this window · lowest battery 78%/
+    assert_select "td span", text: /On Battery • 78%/
+    assert_select "td span", text: "—"
+
+    # Escalated critical battery urgency at <= 25%
+    critical_reading = device.telemetry_readings.create!(
+      recorded_at: 1.minute.ago,
+      unit: "C",
+      current_temp_c: 19.8,
+      current_temp_f: 67.6,
+      relay_state: "idle",
+      battery_percent: 25,
+      is_charging: false,
+      charging_status: "discharging"
+    )
+    device.refresh_cached_state!(critical_reading)
+
+    get root_url
+    assert_response :success
+    assert_select "[data-testid='gateway-power-badge']", text: /ON BATTERY \/ POWER OUTAGE • 25%/
+    assert_select "[data-testid='power-outage-banner'][data-urgency='critical']", text: /Critical Battery/
+    assert_select "[data-testid='power-outage-banner'][data-urgency='critical']", text: /ON BATTERY \/ POWER OUTAGE • 25%/
+    assert_select "[data-range-filter-target='outageText']", text: /2 on-battery readings recorded in this window · lowest battery 25%/
+    assert_select "td span", text: /Low Battery • 25%/
+
+    # chart_data JSON endpoint includes window outage stats
+    get chart_data_url(range: "24h")
+    assert_response :success
+    stats = JSON.parse(response.body)["stats"]
+    assert_equal 2, stats["outage_count"]
+    assert_equal 25, stats["min_outage_battery"]
+  end
 end
